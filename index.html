@@ -1,0 +1,1399 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>民宿獲利實戰 | AI 數位管家 x LINE OA 熟客經營</title>
+    
+    <!-- 引入 React 和 ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- 引入 Babel 來解析 JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 引入 Google Fonts -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap');
+        
+        body, html { scroll-behavior: smooth; }
+        .font-sans { font-family: 'Noto Sans TC', sans-serif; }
+        .font-serif { font-family: 'Noto Serif TC', serif; }
+        
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.5s ease-in-out;
+        }
+        .accordion-content.open {
+            max-height: 3000px;
+        }
+        
+        /* Loading Spinner */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #2B6CB0;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans antialiased">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // 定義配色方案
+        const COLORS = {
+            PRIMARY_DARK: '#2D3748',     // 深岩灰
+            ACCENT_GREEN: '#2B6CB0',     // 旅宿藍
+            ACCENT_ORANGE: '#DD6B20',    // 溫暖橘
+            BACKGROUND_LIGHT: '#EBF8FF', // 極淺藍白
+            GRAY_LIGHT: '#FFFFFF',       // 純白
+            GRAY_MEDIUM: '#E2E8F0',      // 邊框灰
+            GRAY_DARK: '#4A5568',        // 次要文字
+            WARN_RED: '#C53030',         // 警示紅
+            TIP_BG: '#FFFBEB',           // 提醒背景
+            TIP_BORDER: '#F59E0B',       // 提醒邊框
+        };
+
+        // 圖片路徑
+        const TONY_PHOTO_URL = 'https://i.postimg.cc/TPpkDFSq/TONY.jpg'; 
+        const AI_IMAGE_GENERATION_INTRO_IMAGE = 'https://i.postimg.cc/K852ybns/image.jpg';
+        const IMAGE_GEN_BASIC_EXAMPLE = 'https://i.postimg.cc/XYPTWvrN/01.jpg'; 
+        const IMAGE_GEN_ADVANCED_EXAMPLE = 'https://i.postimg.cc/L4VwXDqF/02.jpg'; 
+        const AI_FIVE_QUADRANTS_IMAGE = 'https://i.postimg.cc/zXYq1yYH/AI.jpg';
+        const AI_HALLUCINATION_IMAGE = 'https://i.postimg.cc/d1T9Pqzr/AI.jpg';
+        const WANT_SHOW_HERO_IMAGE = 'https://i.postimg.cc/FFGtGStr/01.png';
+        const WANT_SHOW_GRID_IMAGE = 'https://i.postimg.cc/rssffKW8/02.jpg';
+        const WANT_SHOW_EVOLUTION_IMAGE = 'https://i.postimg.cc/jSPZ3VWf/04.jpg';
+        const MODULE_0_FOOTER_IMAGE = 'https://i.postimg.cc/GmSCRTFb/Gemini-Generated-Image-5mcag85mcag85mca.png'; 
+        const MODULE_2_HEADER_IMAGE = 'https://i.postimg.cc/9fqvj8XR/Gemini-Generated-Image-hgg0ekhgg0ekhgg0.png'; 
+        const MODULE_2_MIDDLE_IMAGE = 'https://i.postimg.cc/CLLXKLLz/Gemini-Generated-Image-2ss4352ss4352ss4.png';
+        const MODULE_3_HEADER_IMAGE = 'https://i.postimg.cc/vT8qD3yX/Gemini-Generated-Image-4adcgg4adcgg4adc.png';
+        const MODULE_3_CORE_IMAGE = 'https://i.postimg.cc/TP8tnRGT/Gemini-Generated-Image-l2oso5l2oso5l2os.png';
+        const AI_RISKS_FOOTER_IMAGE = 'https://i.postimg.cc/ZnqHJnPw/Gemini-Generated-Image-br7g15br7g15br7g.png';
+
+        // Call Gemini 2.5 Flash for Text & Image (Multimodal)
+        const callGeminiAPI = async (prompt, apiKey, imageBase64 = null, mimeType = "image/jpeg") => {
+            if (!apiKey) return "請先在上方輸入您的 Google API Key 喔！";
+            
+            const cleanKey = apiKey.trim();
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${cleanKey}`;
+            
+            const parts = [{ text: prompt }];
+            
+            if (imageBase64) {
+                const base64Data = imageBase64.split(',')[1];
+                parts.push({
+                    inlineData: {
+                        mimeType: mimeType,
+                        data: base64Data
+                    }
+                });
+            }
+
+            const payload = {
+                contents: [{ parts: parts }]
+            };
+
+            const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+            
+            for (let i = 0; i < 3; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.error?.message || `HTTP error! status: ${response.status}`);
+                    }
+
+                    const data = await response.json();
+                    return data.candidates?.[0]?.content?.parts?.[0]?.text || "抱歉，AI 暫時無法回應，請稍後再試。";
+                } catch (error) {
+                    console.error('API Call Failed:', error);
+                    if (i === 2) return `連線發生錯誤 (請檢查 API Key 是否正確)：${error.message}`;
+                    await delay(1000 * Math.pow(2, i)); 
+                }
+            }
+        };
+
+        // Call Imagen 4.0 for Image Generation
+        const callImagenAPI = async (prompt, apiKey) => {
+            if (!apiKey) throw new Error("請先輸入 API Key");
+            const cleanKey = apiKey.trim();
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${cleanKey}`;
+            
+            const payload = {
+                instances: [{ prompt: prompt }],
+                parameters: { sampleCount: 1 }
+            };
+
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.error?.message || "圖片生成失敗");
+            }
+
+            const data = await response.json();
+            if (data.predictions && data.predictions[0] && data.predictions[0].bytesBase64Encoded) {
+                return `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
+            } else {
+                throw new Error("無法解析圖片數據");
+            }
+        };
+
+        const fileToBase64 = (file) => {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = error => reject(error);
+            });
+        };
+
+        // Text-to-Speech Helper Function
+        const speakText = (text, lang) => {
+            if (!window.speechSynthesis) {
+                alert("您的瀏覽器不支援語音播放功能。");
+                return;
+            }
+            window.speechSynthesis.cancel(); // 停止之前的播放
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            
+            // 設定語言代碼
+            const langMap = {
+                '英文': 'en-US',
+                '日文': 'ja-JP',
+                '韓文': 'ko-KR',
+                '泰文': 'th-TH',
+                '中文': 'zh-TW'
+            };
+            
+            utterance.lang = langMap[lang] || 'en-US';
+            utterance.rate = 0.9; // 稍微慢一點，比較清楚
+            
+            window.speechSynthesis.speak(utterance);
+        };
+
+        // --- Shared Components ---
+
+        const TonysTip = ({ content }) => (
+            <div className="max-w-4xl mx-auto my-10 px-6">
+                <div className="flex flex-col md:flex-row items-start p-6 rounded-lg shadow-lg border-l-8 relative overflow-hidden transition-transform hover:scale-[1.01]" 
+                     style={{ backgroundColor: COLORS.TIP_BG, borderColor: COLORS.TIP_BORDER }}>
+                    <div className="flex-shrink-0 mb-4 md:mb-0 md:mr-6 flex flex-col items-center z-10">
+                        <div className="w-20 h-20 rounded-full overflow-hidden border-4 border-white shadow-md mb-2">
+                             <img 
+                                src={TONY_PHOTO_URL} 
+                                alt="Tony 老師" 
+                                className="w-full h-full object-cover"
+                                onError={(e) => { e.target.onerror = null; e.target.src = `https://placehold.co/100x100/F59E0B/FFFFFF?text=TONY`; }}
+                            />
+                        </div>
+                        <span className="text-xs font-bold px-3 py-1 rounded-full text-white shadow-sm tracking-wide" style={{backgroundColor: '#B45309'}}>TONY 觀點</span>
+                    </div>
+                    <div className="flex-1 z-10">
+                        <h4 className="font-extrabold text-xl mb-3 flex items-center" style={{ color: '#B45309' }}>
+                            <span className="text-2xl mr-2">💡</span> TONY 老師的貼心小提醒
+                        </h4>
+                        <p className="text-gray-800 font-medium text-base md:text-lg leading-relaxed italic font-serif">
+                            "{content}"
+                        </p>
+                    </div>
+                    {/* Background Decoration */}
+                    <div className="absolute top-0 right-0 -mt-4 -mr-4 w-32 h-32 rounded-full opacity-20" style={{backgroundColor: COLORS.TIP_BORDER}}></div>
+                    <div className="absolute bottom-0 left-0 -mb-6 -ml-6 w-24 h-24 rounded-full opacity-10" style={{backgroundColor: COLORS.ACCENT_GREEN}}></div>
+                </div>
+            </div>
+        );
+
+        const ApiKeyInput = ({ apiKey, setApiKey }) => (
+            <div className="bg-gray-800 text-white p-4 sticky top-0 z-50 shadow-lg border-b-2 border-yellow-500">
+                <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+                    <div className="flex items-center gap-2">
+                        <span className="text-2xl">🔑</span>
+                        <div>
+                            <h3 className="font-bold text-yellow-400">啟用 AI 實戰模式</h3>
+                            <p className="text-xs text-gray-400">輸入您的 Google API Key 即可解鎖下方所有 AI 工具</p>
+                        </div>
+                    </div>
+                    <div className="flex flex-1 w-full md:w-auto gap-2">
+                        <input 
+                            type="password" 
+                            value={apiKey}
+                            onChange={(e) => setApiKey(e.target.value)}
+                            placeholder="貼上您的 API Key (會自動移除空白)..."
+                            className="flex-1 px-3 py-2 rounded text-black focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                        />
+                    </div>
+                    <a 
+                        href="https://aistudio.google.com/app/apikey" 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="text-sm text-yellow-300 hover:text-white underline whitespace-nowrap"
+                    >
+                        👉 點此免費獲取 API Key
+                    </a>
+                </div>
+            </div>
+        );
+
+        // 【模組 0：鎖定】
+        const PreCourseFocus = ({ questions }) => (
+            <div id="pre-course" className="mb-10 pb-10 px-6 md:px-10" style={{ backgroundColor: COLORS.BACKGROUND_LIGHT }}>
+                <h2 className="text-3xl md:text-4xl font-extrabold pt-8 mb-6 border-b pb-3" style={{ color: COLORS.PRIMARY_DARK, borderColor: COLORS.ACCENT_GREEN }}>模組 0: <span style={{ color: COLORS.ACCENT_ORANGE }}>民宿老闆心聲</span>與四大營運困境</h2>
+                <div className="space-y-6">
+                    {questions.map((item, index) => (
+                        <div key={index} className="rounded-lg shadow-lg border-l-4 overflow-hidden bg-white" style={{ borderColor: COLORS.ACCENT_GREEN }}>
+                            <div className="p-4 bg-gray-100"><h4 className="text-lg font-bold">Q: {item.question}</h4></div>
+                            <div className="p-4"><h4 className="text-lg font-bold" style={{color: COLORS.ACCENT_ORANGE}}>A: <span style={{color: COLORS.PRIMARY_DARK}}>{item.solution}</span></h4></div>
+                        </div>
+                    ))}
+                </div>
+                <div className="mt-8 w-full rounded-lg overflow-hidden shadow-lg border-2 border-blue-100">
+                    <img src={MODULE_0_FOOTER_IMAGE} alt="民宿轉型痛點視覺化" className="w-full h-auto object-cover" />
+                </div>
+            </div>
+        );
+
+        // 【模組一：鎖定 (含智慧財產權)】
+        const InstructorAndIntro = ({ bio, copyrightNotice }) => {
+            const [showDetails, setShowDetails] = useState(false);
+            return (
+                 <div id="intro" className="mb-10 pb-10 px-6 md:px-10" style={{ backgroundColor: COLORS.GRAY_LIGHT }}>
+                    <h2 className="text-3xl md:text-4xl font-extrabold pt-8 mb-6 border-b pb-3" style={{ color: COLORS.PRIMARY_DARK, borderColor: COLORS.GRAY_MEDIUM }}>模組一: 課程定位與<span style={{ color: COLORS.ACCENT_GREEN }}>講師介紹</span></h2>
+                    
+                    <div className="flex flex-col md:flex-row items-center gap-8 p-6 mb-6 border-l-4 shadow-sm" style={{ backgroundColor: '#F7FAFC', borderColor: COLORS.ACCENT_ORANGE }}>
+                        <img src={TONY_PHOTO_URL} className="w-40 h-auto rounded-lg shadow-lg" alt="Tony" />
+                        <div className="flex-1">
+                            <p className="text-xl font-bold mb-2">{bio.name} <span className="text-sm font-normal text-gray-500">{bio.position}</span></p>
+                            <p className="mb-4">{bio.philosophy}</p>
+                            <div className="flex flex-wrap gap-2 mb-4">
+                                {bio.tags.map(tag => <span key={tag} className="px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full">{tag}</span>)}
+                            </div>
+                            <button onClick={() => setShowDetails(!showDetails)} className="text-blue-600 underline text-sm font-bold">
+                                {showDetails ? '收起詳細資歷' : '查看 TONY 老師完整經歷'}
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div className={`overflow-hidden transition-all duration-500 ease-in-out ${showDetails ? 'max-h-[1000px] opacity-100' : 'max-h-0 opacity-0'}`}>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-gray-50 rounded-lg border border-gray-200 mb-6">
+                            {bio.detailedBio.map((section, idx) => (
+                                <div key={idx} className="mb-2">
+                                    <h4 className="font-bold text-gray-700 mb-2 border-b border-gray-300 pb-1">{section.title}</h4>
+                                    <ul className="list-disc pl-5 text-sm text-gray-600 space-y-1">
+                                        {section.content.map((item, i) => <li key={i}>{item}</li>)}
+                                    </ul>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div id="copyright" className="p-6 rounded-lg shadow-md border-l-8 bg-yellow-50 border-yellow-500 mt-8">
+                        <h3 className="font-bold text-lg text-yellow-800 mb-2 flex items-center">
+                            <span className="text-2xl mr-2">⚖️</span> {copyrightNotice.title}
+                        </h3>
+                        <ul className="list-decimal pl-5 space-y-2 text-sm text-gray-700">
+                            {copyrightNotice.content.map((item, i) => (
+                                <li key={i}>{item}</li>
+                            ))}
+                        </ul>
+                    </div>
+                </div>
+            );
+        };
+
+        // 【模組二：鎖定 (含解法 & 行動點)】
+        const MarketTrendAndOpportunity = ({ trends, goldenRules }) => (
+             <div id="market-trend" className="mb-10 pb-10 px-6 md:px-10" style={{ backgroundColor: COLORS.BACKGROUND_LIGHT }}>
+                <h2 className="text-3xl md:text-4xl font-extrabold pt-8 mb-6 border-b pb-3" style={{ color: COLORS.PRIMARY_DARK, borderColor: COLORS.ACCENT_GREEN }}>模組二: <span style={{ color: COLORS.ACCENT_ORANGE }}>旅宿行銷趨勢</span>與直客商機</h2>
+                
+                <img src={MODULE_2_HEADER_IMAGE} className="w-full h-auto mb-8 rounded shadow" />
+                
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
+                    <ul className="space-y-4">
+                        {trends.marketData.map((d, i) => (
+                            <li key={i} className="p-4 bg-white rounded shadow border-l-4 border-blue-400">
+                                <p className="font-bold text-lg mb-1">{d.title}</p>
+                                <p className="text-gray-700 text-sm" dangerouslySetInnerHTML={{__html: d.content}}></p>
+                            </li>
+                        ))}
+                    </ul>
+                    
+                    <ul className="space-y-4">
+                        {trends.painPoints.map((p, i) => (
+                            <li key={i} className="p-4 bg-red-50 rounded shadow border-l-4 border-red-500">
+                                <p className="font-bold text-red-800 text-lg mb-1">{p.title}</p>
+                                <p className="text-gray-700 mb-3 text-sm">{p.description}</p>
+                                <div className="bg-white p-3 rounded border border-red-100 text-sm">
+                                    <strong className="text-red-600 block mb-1">💡 TONY 老師解法：</strong>
+                                    {p.solution}
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+
+                <img src={MODULE_2_MIDDLE_IMAGE} className="w-full h-auto mb-8 rounded shadow" />
+                
+                 <div className="space-y-6">
+                    <h3 className="text-2xl font-bold text-center text-gray-800 mb-4">TONY 老師的旅宿經營黃金法則</h3>
+                    {goldenRules.map((rule, index) => (
+                        <div key={index} className="rounded-lg shadow-lg border-l-8 bg-white p-6" style={{borderColor: COLORS.ACCENT_ORANGE}}>
+                            <h4 className="text-xl font-extrabold mb-2" style={{color: COLORS.ACCENT_ORANGE}}>法則 {index + 1}: {rule.title}</h4>
+                            <p className="text-gray-800 font-bold mb-4 text-lg">{rule.description}</p>
+                            
+                            <div className="bg-orange-50 p-4 rounded-md">
+                                <h5 className="font-bold text-orange-800 mb-2 border-b border-orange-200 pb-1">🚀 實戰行動點 (Action Points)：</h5>
+                                <ul className="list-disc pl-5 space-y-2 text-gray-700">
+                                    {rule.actionPoints.map((point, idx) => (
+                                        <li key={idx} dangerouslySetInnerHTML={{__html: point}}></li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+
+        // 【深度案例分析：完整恢復版】 (含人物、媒體、轉型關鍵)
+        const CaseStudyWantShowLaundry = () => (
+            <div id="case-study" className="mb-10 pb-10 px-6 md:px-10 bg-white">
+                <h2 className="text-3xl md:text-4xl font-extrabold pt-8 mb-6 border-b pb-3" style={{ color: COLORS.PRIMARY_DARK, borderColor: COLORS.ACCENT_GREEN }}>深度案例分析: 萬秀洗衣店 (Want Show Laundry)</h2>
+                
+                {/* 案例主圖與簡介 */}
+                <div className="mb-8">
+                    <img src={WANT_SHOW_HERO_IMAGE} className="rounded shadow w-full object-cover mb-4" alt="萬秀洗衣店" />
+                    <div className="bg-blue-50 p-4 border-l-4 border-blue-500 text-gray-700">
+                        <p className="text-lg font-bold mb-2">📍 地點：台中后里 | 📅 創立：1951年 (70年老店)</p>
+                        <p>主角：萬吉阿公 (83歲)、秀娥阿嬤 (84歲) | 推手：孫子張瑞夫</p>
+                    </div>
+                </div>
+
+                {/* 轉型前後對比 */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                    <div className="p-6 bg-gray-100 rounded-lg">
+                        <h4 className="font-bold text-xl mb-3 text-gray-600">📉 轉型前：歲月的無奈</h4>
+                        <ul className="list-disc pl-5 space-y-2 text-gray-700">
+                            <li><strong>生意下滑：</strong> 傳統洗衣店不敵投幣式洗衣與連鎖店競爭。</li>
+                            <li><strong>呆帳與堆積：</strong> 超過 400 件客人送洗後「忘記拿」的衣服，堆滿店內，每一件都是成本與嘆息。</li>
+                            <li><strong>生活無趣：</strong> 阿公阿嬤每天發呆看店，覺得自己老了沒用，生活失去重心。</li>
+                        </ul>
+                    </div>
+                    <div className="p-6 bg-green-50 rounded-lg border border-green-200">
+                        <h4 className="font-bold text-xl mb-3 text-green-700">📈 轉型後：國際級網紅</h4>
+                        <ul className="list-disc pl-5 space-y-2 text-gray-700">
+                            <li><strong>創意策展：</strong> 孫子瑞夫利用「被遺忘的舊衣」幫阿公阿嬤進行時尚穿搭。</li>
+                            <li><strong>社群爆發：</strong> Instagram (@wantshowasyoung) 創立一個月追蹤破萬，至今已突破 60 萬粉絲。</li>
+                            <li><strong>國際報導：</strong> 登上《BBC》、《紐約時報》、《CNN》，讓台灣的「阿公阿嬤時尚」紅遍全球。</li>
+                        </ul>
+                    </div>
+                </div>
+
+                {/* 給民宿老闆的啟示 */}
+                <div className="bg-white border-2 border-yellow-400 p-6 rounded-lg shadow-lg">
+                    <h3 className="text-xl font-bold mb-4 flex items-center text-yellow-700"><span className="text-3xl mr-2">💡</span> TONY 老師：給民宿老闆的 3 個實戰啟示</h3>
+                    <div className="space-y-4">
+                        <div className="flex">
+                            <span className="text-2xl mr-3">1️⃣</span>
+                            <div>
+                                <h5 className="font-bold text-gray-900">老不是缺點，是「韻味」</h5>
+                                <p className="text-gray-600">萬秀沒有豪華裝潢，只有生鏽的鐵門和舊熨斗。你的老房子、舊花磚、阿嬤的醃菜甕，都是年輕人眼中無法複製的「復古潮」。</p>
+                            </div>
+                        </div>
+                        <div className="flex">
+                            <span className="text-2xl mr-3">2️⃣</span>
+                            <div>
+                                <h5 className="font-bold text-gray-900">重新定義你的資產</h5>
+                                <p className="text-gray-600">那些「沒人領的舊衣」原本是垃圾，轉念一變成為「時尚單品」。思考一下，你的民宿有沒有被忽略的資產？（例如：附近的野花、鄰居的農田、你泡茶的手藝）。</p>
+                            </div>
+                        </div>
+                        <div className="flex">
+                            <span className="text-2xl mr-3">3️⃣</span>
+                            <div>
+                                <h5 className="font-bold text-gray-900">社群需要的是「故事」，不是廣告</h5>
+                                <p className="text-gray-600">萬秀爆紅不是因為洗衣服特別乾淨，而是因為「孫子對阿公阿嬤的愛」。用 AI 幫你寫出有溫度的故事，比寫「房價打八折」更有吸引力。</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // 【模組三：LINE OA 核心功能 - 實戰版】
+        const LineOACoreFeatures = ({ features }) => {
+            const [activeFeature, setActiveFeature] = useState(null);
+
+            return (
+                <div className="mt-12">
+                    <h3 className="text-2xl font-extrabold mb-6 border-l-4 pl-4" style={{ borderColor: COLORS.ACCENT_GREEN, color: COLORS.PRIMARY_DARK }}>
+                        <span className="text-3xl mr-2">⚙️</span> LINE OA 四大核心武器庫 (點擊展開設定教學)
+                    </h3>
+                    <div className="grid grid-cols-1 gap-6">
+                        {features.map((feature) => (
+                            <div key={feature.id} className="bg-white rounded-lg shadow-md border overflow-hidden transition-all duration-300">
+                                <div 
+                                    className="p-5 flex justify-between items-center cursor-pointer hover:bg-gray-50 transition-colors"
+                                    onClick={() => setActiveFeature(activeFeature === feature.id ? null : feature.id)}
+                                >
+                                    <div className="flex items-center">
+                                        <div className="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center text-2xl mr-4 text-blue-600">
+                                            {feature.icon}
+                                        </div>
+                                        <div>
+                                            <h4 className="font-bold text-xl text-gray-800">{feature.title}</h4>
+                                            <p className="text-sm text-gray-500 mt-1">{feature.description}</p>
+                                        </div>
+                                    </div>
+                                    <span className={`text-3xl text-gray-400 transform transition-transform duration-300 ${activeFeature === feature.id ? 'rotate-180' : ''}`}>▼</span>
+                                </div>
+                                
+                                <div className={`accordion-content ${activeFeature === feature.id ? 'open' : ''}`}>
+                                    <div className="px-6 pb-6 pt-2 bg-gray-50 border-t border-gray-100">
+                                        
+                                        {/* Insight & Tips */}
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                                            <div className="bg-blue-50 p-4 rounded border-l-4 border-blue-400">
+                                                <h5 className="font-bold text-blue-800 mb-1">💡 TONY 實戰洞察</h5>
+                                                <p className="text-sm text-gray-700">{feature.insight}</p>
+                                            </div>
+                                            <div className="bg-yellow-50 p-4 rounded border-l-4 border-yellow-400">
+                                                <h5 className="font-bold text-yellow-800 mb-1">✨ 設定小撇步</h5>
+                                                <p className="text-sm text-gray-700">{feature.tips}</p>
+                                            </div>
+                                        </div>
+                                        
+                                        {/* 設定步驟 */}
+                                        <div className="mb-6">
+                                            <h5 className="font-bold text-gray-800 mb-3 flex items-center"><span className="mr-2">🛠️</span> 設定步驟教學：</h5>
+                                            <ol className="list-decimal pl-5 space-y-2 text-gray-700 bg-white p-4 rounded shadow-sm">
+                                                {feature.steps.map((step, i) => <li key={i}>{step}</li>)}
+                                            </ol>
+                                        </div>
+
+                                        {/* Rich Menu 特殊區塊 */}
+                                        {feature.richMenuExamples && (
+                                            <div className="mb-6">
+                                                <h5 className="font-bold text-gray-800 mb-3">📱 圖文選單範例參考：</h5>
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    {feature.richMenuExamples.map((ex, i) => (
+                                                        <div key={i} className="bg-white p-4 rounded border text-sm shadow-sm">
+                                                            <strong className="block text-blue-600 text-lg mb-2">{ex.title}</strong>
+                                                            <p className="text-gray-500 mb-2">{ex.description}</p>
+                                                            <div className="grid grid-cols-3 gap-2 mt-2">
+                                                                {ex.buttons.map((btn, j) => (
+                                                                    <div key={j} className="text-center bg-gray-50 p-2 rounded border">
+                                                                        <div className="text-xl">{btn.icon}</div>
+                                                                        <div className="text-xs font-bold mt-1">{btn.label}</div>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                        
+                                        {/* 其他功能範例區塊 (Tagging, Coupon, AutoReply) */}
+                                        {feature.examples && (
+                                            <div>
+                                                 <h5 className="font-bold text-gray-800 mb-3">💬 實戰應用場景：</h5>
+                                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                     {feature.examples.map((ex, i) => (
+                                                         <div key={i} className="bg-white p-4 rounded border-l-4 border-green-500 shadow-sm hover:shadow-md transition-shadow">
+                                                             <p className="font-bold text-green-700 mb-2 border-b pb-1">{ex.title}</p>
+                                                             <p className="text-sm text-gray-600 whitespace-pre-line leading-relaxed">{ex.content}</p>
+                                                         </div>
+                                                     ))}
+                                                 </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const Module3LineOA = ({ playbook, coreFeatures }) => (
+             <div id="line-oa" className="mb-10 pb-10 px-6 md:px-10" style={{ backgroundColor: COLORS.BACKGROUND_LIGHT }}>
+                <h2 className="text-3xl md:text-4xl font-extrabold pt-8 mb-6 border-b pb-3" style={{ color: COLORS.PRIMARY_DARK, borderColor: COLORS.ACCENT_GREEN }}>模組三: LINE OA 熟客經營術</h2>
+                <img src={MODULE_3_HEADER_IMAGE} className="w-full h-auto mb-8 rounded shadow" />
+                
+                {/* Playbook Grid - 修復：顯示具體戰術 (Tactics) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
+                    {playbook.map(p => (
+                        <div key={p.id} className="bg-white p-0 rounded-lg shadow-lg border border-gray-200 overflow-hidden flex flex-col h-full hover:scale-[1.01] transition-transform">
+                            {/* Card Header */}
+                            <div className="p-4 border-b border-gray-100 flex items-center bg-gray-50">
+                                <span className="text-4xl mr-3">{p.icon}</span>
+                                <div>
+                                    <h4 className="font-extrabold text-xl text-gray-800">{p.name}</h4>
+                                    <span className="text-xs font-bold px-2 py-1 bg-blue-100 text-blue-800 rounded-full">{p.strategy}</span>
+                                </div>
+                            </div>
+                            
+                            {/* Card Body */}
+                            <div className="p-5 flex-1">
+                                <p className="text-gray-600 font-bold mb-4 flex items-center text-sm">
+                                    <span className="bg-green-100 text-green-800 px-2 py-0.5 rounded text-xs mr-2">目標</span> 
+                                    {p.goal}
+                                </p>
+                                
+                                {/* 實戰作法 (原本被遺漏的區塊) */}
+                                <div className="bg-blue-50 rounded-lg p-4 mb-4 border-l-4 border-blue-400">
+                                    <h5 className="font-bold text-blue-800 mb-2 text-sm flex items-center">🔥 TONY 實戰作法：</h5>
+                                    <ul className="space-y-3">
+                                        {p.tactics.map((tactic, idx) => (
+                                            <li key={idx} className="text-sm text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{__html: tactic}}></li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </div>
+
+                            {/* Card Footer */}
+                            <div className="bg-gray-100 p-3 text-xs text-gray-500 border-t border-gray-200">
+                                <strong>🛠️ 必備工具：</strong>{p.tools.join('、')}
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                
+                <LineOACoreFeatures features={coreFeatures} />
+                
+                <img src={MODULE_3_CORE_IMAGE} className="w-full h-auto mt-12 mb-8 rounded shadow" />
+            </div>
+        );
+
+        // 【AI 溝通心法 (Prompt) 完整顯示版】
+        const PromptFramework = ({ framework }) => (
+            <div className="space-y-8">
+                {/* 1. Core Framework (The 7 Elements) */}
+                <div className="p-6 rounded-lg border-l-8 bg-blue-50 shadow-md" style={{ borderColor: COLORS.ACCENT_GREEN }}>
+                    <div className="flex items-center mb-4">
+                        <span className="text-4xl mr-4">{framework[0].icon}</span>
+                        <div>
+                            <h4 className="text-2xl font-extrabold text-blue-900">{framework[0].title}</h4>
+                            <p className="text-sm text-blue-700 font-bold mt-1">{framework[0].subtitle}</p>
+                        </div>
+                    </div>
+                    <p className="mb-6 text-gray-700 text-base leading-relaxed">{framework[0].description}</p>
+                    <div className="space-y-3">
+                        {framework[0].elements.map((el, i) => (
+                            <div key={i} className="bg-white p-4 rounded border border-blue-100 flex flex-col md:flex-row md:items-start shadow-sm">
+                                <span className="font-bold text-blue-800 md:w-1/4 mb-1 md:mb-0 text-lg">{el.name}</span>
+                                <span className="text-gray-600 text-base md:flex-1" dangerouslySetInnerHTML={{__html: el.detail}}></span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                {/* 2. Advanced Techniques Grid (原被遺漏部分) */}
+                <div>
+                    <h4 className="text-2xl font-bold text-gray-800 mb-6 flex items-center border-b pb-2">
+                        <span className="mr-2">🚀</span> 進階 Prompt 詠唱技巧 (優化與除錯)
+                    </h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {framework.slice(1).map((item, index) => (
+                            <div key={index} className="bg-white p-5 rounded-lg shadow-md border border-gray-200 hover:shadow-xl transition-shadow flex flex-col">
+                                <div className="flex items-center mb-3">
+                                    <span className="text-3xl mr-3">{item.icon}</span>
+                                    <h5 className="font-bold text-xl text-gray-800">{item.title.split('：')[1] || item.title}</h5>
+                                </div>
+                                <p className="text-xs font-bold text-gray-500 mb-3 bg-gray-100 p-1.5 rounded inline-block self-start">{item.subtitle}</p>
+                                <p className="text-base text-gray-600 mb-3 leading-relaxed flex-grow">{item.description.split('<br/>')[0]}</p>
+                                <div className="bg-green-50 p-3 rounded text-sm text-green-800 border border-green-100 mt-auto">
+                                    <span dangerouslySetInnerHTML={{__html: item.description.split('<br/>')[1] || item.description}}></span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        );
+
+        // 【圖像生成心法 (完整還原版)】
+        const ImagePromptingFramework = ({ framework }) => (
+            <div className="mt-16 space-y-8">
+                <div>
+                    <h3 className="text-2xl font-extrabold mb-3 flex items-center" style={{ color: COLORS.PRIMARY_DARK }}>
+                        <span className="mr-2">🎨</span> {framework.title}
+                    </h3>
+                    <p className="text-gray-600 mb-6 text-lg">{framework.description}</p>
+                    
+                    {/* 基礎結構 */}
+                    <div className="bg-white p-6 rounded-lg shadow-lg border-l-8" style={{ borderColor: COLORS.ACCENT_GREEN }}>
+                        <h4 className="font-bold text-xl mb-2 text-green-800 flex items-center">
+                            <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-sm mr-2">基礎</span>
+                            {framework.foundation.title}
+                        </h4>
+                        <p className="text-sm text-gray-500 mb-6">{framework.foundation.description}</p>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                            {framework.foundation.elements.map((el, i) => (
+                                <div key={i} className="bg-green-50 p-4 rounded-md border border-green-100 hover:shadow-md transition-shadow">
+                                    <p className="font-bold text-green-700 mb-2 text-lg border-b border-green-200 pb-1">{el.name}</p>
+                                    <p className="text-sm text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{__html: el.detail}}></p>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* 進階技法 */}
+                <div className="flex flex-col md:flex-row gap-8 items-start">
+                    <div className="flex-1 bg-white p-6 rounded-lg shadow-lg border-l-8" style={{ borderColor: COLORS.ACCENT_ORANGE }}>
+                        <h4 className="font-bold text-xl mb-2 text-orange-800 flex items-center">
+                            <span className="bg-orange-100 text-orange-800 px-2 py-1 rounded text-sm mr-2">進階</span>
+                            {framework.advanced.title}
+                        </h4>
+                        <p className="text-sm text-gray-500 mb-6">{framework.advanced.description}</p>
+                        <div className="space-y-6">
+                            {framework.advanced.elements.map((el, i) => (
+                                <div key={i}>
+                                    <p className="font-bold text-gray-800 text-lg mb-1 flex items-center">
+                                        <span className="w-2 h-2 bg-orange-500 rounded-full mr-2"></span>
+                                        {el.name}
+                                    </p>
+                                    <p className="text-sm text-gray-600 mb-2 pl-4">{el.description}</p>
+                                    <div className="ml-4 bg-gray-800 text-green-400 p-3 rounded text-xs font-mono shadow-inner">
+                                        <span className="text-gray-400 select-none">Prompt: </span> {el.example}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="w-full md:w-5/12">
+                        <div className="relative group">
+                            <img src={IMAGE_GEN_ADVANCED_EXAMPLE} alt="AI 生成範例" className="rounded-lg shadow-2xl w-full border-4 border-white transform rotate-2 group-hover:rotate-0 transition-transform duration-500" />
+                            <div className="absolute bottom-4 right-4 bg-black bg-opacity-70 text-white text-xs px-2 py-1 rounded backdrop-blur-sm">
+                                AI Generated Example
+                            </div>
+                        </div>
+                        <p className="text-center text-sm text-gray-500 mt-4 italic">透過進階 Prompt (光影、風格、構圖) 生成的旅宿情境圖</p>
+                    </div>
+                </div>
+            </div>
+        );
+
+        // 【圖像編修架構 (完整還原版)】
+        const ImageEditingFramework = ({ framework }) => (
+            <div className="mt-16 bg-gray-50 p-8 rounded-2xl border border-gray-200">
+                <div className="flex items-center mb-8 border-b pb-4 border-gray-200">
+                    <span className="text-4xl mr-4">{framework.icon}</span>
+                    <div>
+                        <h3 className="text-2xl font-extrabold text-gray-800">{framework.title}</h3>
+                        <p className="text-gray-600 mt-1">{framework.description}</p>
+                    </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    {framework.points.map((point, index) => (
+                        <div key={index} className="bg-white p-5 rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 relative overflow-hidden group">
+                            <div className="absolute top-0 right-0 w-16 h-16 bg-blue-50 rounded-bl-full -mr-8 -mt-8 transition-transform group-hover:scale-150"></div>
+                            <div className="absolute top-2 right-2 text-blue-200 font-black text-2xl z-10">{index + 1}</div>
+                            
+                            <h4 className="font-bold text-lg mb-3 text-blue-800 relative z-10">{point.title}</h4>
+                            <p className="text-sm text-gray-600 leading-relaxed relative z-10">{point.content}</p>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+
+        const PracticalExercise = ({id, title, steps}) => (
+            <div id={id} className="my-10 p-6 bg-blue-50 rounded border border-blue-200"><h3 className="text-xl font-bold mb-4">{title}</h3><ol className="list-decimal pl-5">{steps.map((s, i) => <li key={i} dangerouslySetInnerHTML={{__html: s}}></li>)}</ol></div>
+        );
+
+        // ------------------------- AI 實戰工具組件 (國際化升級) -------------------------
+        
+        const MarketingGenerator = ({ apiKey }) => {
+            const [bnbName, setBnbName] = useState('');
+            const [bnbLocation, setBnbLocation] = useState('');
+            const [roomFeature, setRoomFeature] = useState('');
+            const [targetAudience, setTargetAudience] = useState('');
+            const [generatedText, setGeneratedText] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [includeTranslation, setIncludeTranslation] = useState(false);
+
+            const handleGenerate = async () => {
+                if (!roomFeature || !targetAudience || !bnbName) return;
+                setLoading(true);
+                let prompt = `你是一位專業的民宿社群小編。請為我撰寫一篇 Facebook 貼文。
+                【民宿基本資料】民宿名稱：${bnbName} / 所在位置：${bnbLocation}
+                【本次推廣重點】特色亮點：${roomFeature} / 目標客群：${targetAudience}
+                【撰寫要求】1. 嚴格基於提供的資料撰寫，請勿編造不存在的設施。2. 語氣溫暖親切。3. 結合在地旅遊元素。4. 結構：吸睛標題 -> 沉浸式描述 -> 呼籲行動 (CTA)。`;
+                
+                if (includeTranslation) {
+                    prompt += `\n【國際化要求】撰寫完成後，請額外提供英文、日文、韓文、泰文的「精簡版」貼文翻譯，方便我們服務國際旅客。`;
+                }
+
+                const result = await callGeminiAPI(prompt, apiKey);
+                setGeneratedText(result);
+                setLoading(false);
+            };
+
+            return (
+                <div className="mt-6 p-6 bg-white rounded-lg border-2 border-blue-200 shadow-md">
+                    <h5 className="font-bold text-lg mb-4 text-blue-800 flex items-center">✨ 現場實戰：AI 金牌小編 (支援國際宣傳)</h5>
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <input className="w-full p-2 border rounded" value={bnbName} onChange={(e) => setBnbName(e.target.value)} placeholder="民宿名稱 (必填)..." />
+                            <input className="w-full p-2 border rounded" value={bnbLocation} onChange={(e) => setBnbLocation(e.target.value)} placeholder="所在位置..." />
+                        </div>
+                        <input className="w-full p-2 border rounded" value={roomFeature} onChange={(e) => setRoomFeature(e.target.value)} placeholder="本次亮點 (例: 螢火蟲季)..." />
+                        <input className="w-full p-2 border rounded" value={targetAudience} onChange={(e) => setTargetAudience(e.target.value)} placeholder="目標客群 (例: 親子家庭)..." />
+                        
+                        <div className="flex items-center gap-2 mb-2">
+                            <input type="checkbox" id="trans" checked={includeTranslation} onChange={(e) => setIncludeTranslation(e.target.checked)} className="w-4 h-4"/>
+                            <label htmlFor="trans" className="text-sm font-bold text-gray-700">自動生成 4 國語言翻譯 (英/日/韓/泰)</label>
+                        </div>
+
+                        <button onClick={handleGenerate} disabled={loading || !roomFeature || !bnbName} className={`w-full py-2 px-4 rounded font-bold text-white ${loading ? 'bg-gray-400' : 'bg-blue-600 hover:bg-blue-700'}`}>
+                            {loading ? 'AI 正在撰寫中...' : (includeTranslation ? '✨ 生成國際化貼文' : '✨ 生成貼文')}
+                        </button>
+                        {generatedText && <div className="mt-4 p-4 bg-gray-50 rounded border border-gray-200 whitespace-pre-wrap text-sm leading-relaxed">{generatedText}</div>}
+                    </div>
+                </div>
+            );
+        };
+
+        const ReviewResponder = ({ apiKey }) => {
+            const [reviewText, setReviewText] = useState('');
+            const [selectedImage, setSelectedImage] = useState(null);
+            const [imagePreview, setImagePreview] = useState(null);
+            const [generatedResponse, setGeneratedResponse] = useState('');
+            const [loading, setLoading] = useState(false);
+
+            const handleImageChange = async (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const base64 = await fileToBase64(file);
+                    setSelectedImage(base64);
+                    setImagePreview(base64);
+                    setReviewText('（已上傳評論截圖）');
+                }
+            };
+
+            const handleGenerate = async () => {
+                if (!reviewText && !selectedImage) return;
+                setLoading(true);
+                let prompt = `你是一位高情商民宿主人。請針對使用者的輸入回覆。若有圖片請先辨識內容。原則：負評誠懇道歉提補償；好評熱情感謝。語氣：真誠溫暖。評論：${reviewText}`;
+                const result = await callGeminiAPI(prompt, apiKey, selectedImage);
+                setGeneratedResponse(result);
+                setLoading(false);
+            };
+
+            return (
+                <div className="mt-6 p-6 bg-white rounded-lg border-2 border-orange-200 shadow-md">
+                    <h5 className="font-bold text-lg mb-4 text-orange-800 flex items-center">🛡️ 現場實戰：高情商客訴回應機 (支援截圖)</h5>
+                    <div className="space-y-4">
+                        <textarea className="w-full p-2 border rounded h-24" value={reviewText} onChange={(e) => setReviewText(e.target.value)} placeholder="貼上文字評論..." />
+                        <input type="file" accept="image/*" onChange={handleImageChange} className="block w-full text-sm text-gray-500"/>
+                        {imagePreview && <img src={imagePreview} className="h-20 object-contain" />}
+                        <button onClick={handleGenerate} disabled={loading || (!reviewText && !selectedImage)} className={`w-full py-2 px-4 rounded font-bold text-white ${loading ? 'bg-gray-400' : 'bg-orange-500 hover:bg-orange-600'}`}>{loading ? 'AI 正在思考...' : '🛡️ 生成高情商回覆'}</button>
+                        {generatedResponse && <div className="mt-4 p-4 bg-gray-50 rounded border border-gray-200 whitespace-pre-wrap text-sm">{generatedResponse}</div>}
+                    </div>
+                </div>
+            );
+        };
+
+        const Translator = ({ apiKey }) => {
+            const [text, setText] = useState('');
+            const [selectedImage, setSelectedImage] = useState(null);
+            const [imagePreview, setImagePreview] = useState(null);
+            const [mode, setMode] = useState('single'); // 'single' or 'all'
+            const [targetLang, setTargetLang] = useState('英文');
+            const [result, setResult] = useState('');
+            const [loading, setLoading] = useState(false);
+
+            const handleImageChange = async (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const base64 = await fileToBase64(file);
+                    setSelectedImage(base64);
+                    setImagePreview(base64);
+                    setText('（已上傳圖片）');
+                }
+            };
+
+            const handleTranslate = async () => {
+                if (!text && !selectedImage) return;
+                setLoading(true);
+                let prompt = '';
+                
+                if (mode === 'all') {
+                    prompt = `你是一位民宿翻譯官。請將內容翻譯成 英文、日文、韓文、泰文 四種語言。請清楚標示語言種類。若有圖片請辨識文字。要求：語氣禮貌親切，保留排版。內容：${text}`;
+                } else {
+                    prompt = `你是一位民宿翻譯官。請將內容翻譯成${targetLang}。若有圖片請辨識文字。要求：語氣禮貌親切，保留排版。內容：${text}`;
+                }
+                
+                const res = await callGeminiAPI(prompt, apiKey, selectedImage);
+                setResult(res);
+                setLoading(false);
+            };
+
+            // 簡單解析回應以提供個別語音按鈕 (若 AI 回應格式良好)
+            // 這裡做一個通用的全朗讀按鈕
+            
+            return (
+                <div className="mt-6 p-6 bg-white rounded-lg border-2 border-green-200 shadow-md">
+                    <h5 className="font-bold text-lg mb-4 text-green-800 flex items-center">🌐 現場實戰：AI 國際接待員 (翻譯+語音)</h5>
+                    <div className="space-y-4">
+                        <div className="bg-green-50 p-3 rounded text-sm text-green-800 mb-2">
+                            💡 遇到外國客人？輸入想說的話，AI 幫你翻譯並「唸」出來！
+                        </div>
+                        <textarea className="w-full p-2 border rounded h-24" value={text} onChange={(e) => setText(e.target.value)} placeholder="輸入中文 (如: 早餐 8 點開始供應，請到一樓用餐)..." />
+                        <input type="file" accept="image/*" onChange={handleImageChange} className="block w-full text-sm text-gray-500"/>
+                        {imagePreview && <img src={imagePreview} className="h-20 object-contain" />}
+                        
+                        <div className="flex flex-col gap-2">
+                            <div className="flex items-center gap-4">
+                                <label className="flex items-center"><input type="radio" name="mode" checked={mode === 'single'} onChange={() => setMode('single')} className="mr-1"/> 單一語言</label>
+                                <label className="flex items-center"><input type="radio" name="mode" checked={mode === 'all'} onChange={() => setMode('all')} className="mr-1"/> <strong>4 國語言同步 (英/日/韓/泰)</strong></label>
+                            </div>
+                            
+                            {mode === 'single' && (
+                                <div className="flex gap-2">
+                                    {['英文', '日文', '韓文', '泰文'].map(lang => (
+                                        <button key={lang} onClick={() => setTargetLang(lang)} className={`px-3 py-1 rounded border ${targetLang === lang ? 'bg-green-100 border-green-500 text-green-800' : 'bg-white text-gray-600'}`}>{lang}</button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <button onClick={handleTranslate} disabled={loading || (!text && !selectedImage)} className={`w-full py-2 px-4 rounded font-bold text-white ${loading ? 'bg-gray-400' : 'bg-green-600 hover:bg-green-700'}`}>
+                            {loading ? 'AI 正在翻譯中...' : (mode === 'all' ? '🌐 一鍵生成 4 國語言卡片' : `🌐 翻譯成${targetLang}`)}
+                        </button>
+                        
+                        {result && (
+                            <div className="mt-4 p-4 bg-gray-50 rounded border border-gray-200 whitespace-pre-wrap text-sm font-serif relative">
+                                {result}
+                                <div className="mt-4 pt-4 border-t flex flex-wrap gap-2">
+                                    <span className="text-xs text-gray-500 w-full mb-1">🔊 點擊播放語音給客人聽：</span>
+                                    <button onClick={() => speakText(result, '英文')} className="bg-blue-100 hover:bg-blue-200 text-blue-800 px-3 py-1 rounded text-xs flex items-center">🇺🇸 英文</button>
+                                    <button onClick={() => speakText(result, '日文')} className="bg-red-100 hover:bg-red-200 text-red-800 px-3 py-1 rounded text-xs flex items-center">🇯🇵 日文</button>
+                                    <button onClick={() => speakText(result, '韓文')} className="bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-3 py-1 rounded text-xs flex items-center">🇰🇷 韓文</button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const PhotoMagician = ({ apiKey }) => {
+            const [prompt, setPrompt] = useState('');
+            const [imageUrl, setImageUrl] = useState('');
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState('');
+
+            const handleGenerateImage = async () => {
+                if (!prompt) return;
+                setLoading(true);
+                setError('');
+                setImageUrl('');
+                try {
+                    const fullPrompt = `High quality, photorealistic image of a B&B scene in Taiwan: ${prompt}. Warm lighting, inviting atmosphere, architectural photography style.`;
+                    const base64Image = await callImagenAPI(fullPrompt, apiKey);
+                    setImageUrl(base64Image);
+                } catch (e) {
+                    setError(`生成失敗：${e.message}`);
+                }
+                setLoading(false);
+            };
+
+            return (
+                <div className="mt-6 p-6 bg-white rounded-lg border-2 border-purple-200 shadow-md">
+                    <h5 className="font-bold text-lg mb-4 text-purple-800 flex items-center">🎨 現場實戰：照片魔術師 (Imagen 4)</h5>
+                    <div className="space-y-4">
+                        <textarea className="w-full p-2 border rounded h-24" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="描述畫面 (例如: 森林秘境中的溫馨木屋，有落地窗)..." />
+                        <button onClick={handleGenerateImage} disabled={loading || !prompt} className={`w-full py-2 px-4 rounded font-bold text-white ${loading ? 'bg-gray-400' : 'bg-purple-600 hover:bg-purple-700'}`}>{loading ? 'AI 繪圖中...' : '✨ 生成情境美照'}</button>
+                        {error && <div className="text-red-500 text-sm">{error}</div>}
+                        {imageUrl && <div className="mt-4"><img src={imageUrl} className="w-full rounded-lg shadow-lg" /><a href={imageUrl} download="ai-generated.png" className="block text-center mt-2 text-purple-600 underline text-sm">下載圖片</a></div>}
+                    </div>
+                </div>
+            );
+        };
+
+        // 模組四: AI 助手
+        const AIToolbox = ({ aiTools, promptFramework, imagePromptingFramework, imageEditingFramework, aiRisks, exercises, apiKey }) => {
+            const [activeCategory, setActiveCategory] = useState(null);
+            const toggleCategory = (index) => setActiveCategory(activeCategory === index ? null : index);
+
+            return (
+                <div id="ai-toolbox" className="mb-10 pb-10 px-6 md:px-10" style={{ backgroundColor: COLORS.BACKGROUND_LIGHT }}>
+                    <h2 className="text-3xl md:text-4xl font-extrabold pt-8 mb-6 border-b pb-3" style={{ color: COLORS.PRIMARY_DARK, borderColor: COLORS.ACCENT_GREEN }}>模組四: <span style={{ color: COLORS.ACCENT_ORANGE }}>AI 數位管家實戰班</span> (數位內容工廠)</h2>
+                    <p className="text-gray-700 mb-8 text-base md:text-lg border-b pb-4 font-bold">這是民宿的「大腦」，負責想與做。透過「民宿 Copilot」，即使是大哥大姐也能一鍵生成文案，處理客訴。</p>
+
+                     <div className="space-y-4 mb-12">
+                        {aiTools.map((category, index) => (
+                            <div key={index} className="rounded-lg shadow-lg border-l-4 overflow-hidden" style={{backgroundColor: COLORS.GRAY_LIGHT, borderColor: COLORS.ACCENT_GREEN}}>
+                                <button onClick={() => toggleCategory(index)} className="w-full p-4 flex justify-between items-center text-left">
+                                    <h4 className="text-2xl font-extrabold flex items-center" style={{ color: COLORS.PRIMARY_DARK }}><span className="text-3xl mr-3">{category.icon}</span> {category.category}</h4>
+                                     <svg xmlns="http://www.w3.org/2000/svg" className={`h-6 w-6 transform transition-transform duration-300 ${activeCategory === index ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor" style={{ color: COLORS.ACCENT_GREEN }}><path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
+                                </button>
+                                 <div className={`accordion-content ${activeCategory === index ? 'open' : ''}`}>
+                                    <div className="px-4 pb-4">
+                                        <div className="space-y-4">
+                                            {category.tools.map((tool, toolIndex) => (
+                                                <div key={toolIndex} className="p-4 border-t" style={{borderColor: COLORS.GRAY_MEDIUM}}>
+                                                    <h5 className="font-extrabold text-lg mb-1" style={{color: COLORS.ACCENT_GREEN}}>{tool.name}</h5>
+                                                    <p className="text-gray-700 font-normal text-base mb-2">{tool.description}</p>
+                                                    <p className="text-sm p-3 rounded-md" style={{backgroundColor: COLORS.BACKGROUND_LIGHT}} dangerouslySetInnerHTML={{ __html: tool.lineOaApplication }}></p>
+                                                    
+                                                    {category.category.includes('金牌小編') && <MarketingGenerator apiKey={apiKey} />}
+                                                    {category.category.includes('高情商客服') && <ReviewResponder apiKey={apiKey} />}
+                                                    {category.category.includes('AI 國際接待員') && <Translator apiKey={apiKey} />}
+                                                    {category.category.includes('隨身翻譯官') && <Translator apiKey={apiKey} />}
+                                                    {category.category.includes('照片魔術師') && <PhotoMagician apiKey={apiKey} />}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    
+                    <h3 className="text-2xl font-extrabold mb-4 mt-8 flex items-center border-t pt-10" style={{ color: COLORS.PRIMARY_DARK, borderColor: COLORS.GRAY_MEDIUM }}><span className="text-3xl mr-2 font-extrabold" style={{ color: COLORS.ACCENT_GREEN }}>💡</span> 民宿專用：AI 溝通心法 (Prompt)</h3>
+                    <PromptFramework framework={promptFramework} />
+                    <PracticalExercise {...exercises.textPrompt} />
+
+                    <div className="w-full h-auto mt-16 pt-10 border-t rounded-md overflow-hidden" style={{ borderColor: COLORS.GRAY_MEDIUM }}>
+                        <img src={AI_IMAGE_GENERATION_INTRO_IMAGE} alt="AI 圖像生成示意圖" className="w-full h-auto object-cover rounded-lg shadow-xl border" />
+                    </div>
+
+                    <ImagePromptingFramework framework={imagePromptingFramework} />
+                    <ImageEditingFramework framework={imageEditingFramework} />
+                    <PracticalExercise {...exercises.imagePrompt} />
+
+                     <div className='mt-12'>
+                        <h3 className="text-2xl font-extrabold mb-6 flex items-center justify-center" style={{ color: COLORS.PRIMARY_DARK }}><span className="text-3xl mr-2 font-extrabold" style={{ color: COLORS.WARN_RED }}>⚠️</span> 民宿老闆請注意：AI 使用<strong className="font-extrabold">禁忌</strong></h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                            {aiRisks.map((risk, index) => (
+                                <div key={index} className="p-4 rounded-lg border-l-4" style={{ backgroundColor: '#FFF5F5', borderColor: COLORS.WARN_RED }}><h4 className='font-extrabold text-lg flex items-center mb-2' style={{ color: '#C53030' }}>{risk.title}</h4><p className='text-base font-normal' style={{ color: '#742A2A' }}>{risk.description}</p></div>
+                            ))}
+                        </div>
+                        <div className="w-full rounded-lg overflow-hidden shadow-lg border-2 border-red-100"><img src={AI_RISKS_FOOTER_IMAGE} alt="AI 使用禁忌示意圖" className="w-full h-auto object-cover" /></div>
+                    </div>
+                </div>
+            );
+        };
+
+        // 【附錄：AI 五象限 (完整恢復版)】
+        const Appendix = ({framework, trends}) => (
+            <div id="appendix" className="mb-10 pb-10 px-6 md:px-10 bg-white">
+                <h2 className="text-3xl md:text-4xl font-extrabold pt-8 mb-6 border-b pb-3" style={{ color: COLORS.PRIMARY_DARK, borderColor: COLORS.ACCENT_GREEN }}>附錄與未來展望</h2>
+                
+                <div className="mb-12">
+                    <h3 className="text-2xl font-bold mb-4 text-gray-800">TONY 老師的 AI 五象限思考框架</h3>
+                    <img src={framework.imageUrl} className="w-full rounded shadow mb-6" alt="AI 五象限" />
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {framework.quadrants.map((q) => (
+                            <div key={q.id} className="p-4 border rounded shadow-sm hover:shadow-md transition-shadow">
+                                <div className="text-2xl font-black mb-2" style={{color: COLORS.ACCENT_GREEN}}>{q.symbol} {q.title}</div>
+                                <p className="font-bold text-sm mb-1 text-gray-700">{q.core}</p>
+                                <p className="text-sm text-gray-600 mb-2">{q.explanation}</p>
+                                <div className="text-xs bg-gray-100 p-2 rounded text-gray-500">
+                                    <strong>實例：</strong>{q.application}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="bg-blue-50 p-6 rounded-lg border-l-4 border-blue-600">
+                    <h3 className="text-xl font-bold mb-4 text-blue-900">{trends.title}</h3>
+                    <div className="space-y-3 text-gray-700">
+                        {trends.content.map((para, i) => <p key={i}>{para}</p>)}
+                    </div>
+                </div>
+            </div>
+        );
+
+        // 主應用程式
+        const App = () => {
+            const [apiKey, setApiKey] = useState('');
+
+            // 數據資料 (民宿產業專用數據 - 嘉義轉型版)
+            const data = {
+                tonyTips: {
+                    module0: "數位轉型不是要你變成工程師，而是要你用「雙引擎」思維：讓 AI 當你的大腦（想與做），LINE OA 當你的手腳（傳遞與成交）。把省下來的時間，拿去跟客人面對面聊天，這才是最有價值的。",
+                    module1: "這是一場「賦能」的旅程。我們不只是教工具，而是要幫你建立一套「數位生態系」。當你擁有 AI 小編和自動化客服，你就擁有了一支 24 小時不休息的精銳部隊。",
+                    module2: "很多老闆問我「私域流量」是什麼？就像你把魚從「公海」（FB/OTA）撈回來養在自己的「私家魚池」（LINE）。在公海釣魚要花錢買廣告，在私家魚池釣魚是免費的！",
+                    caseStudy: "萬秀洗衣店證明了「舊東西」也能有「新故事」。你的老房子、你的阿嬤私房菜，透過 AI 的包裝和 LINE 的傳遞，都能成為感動客人的獨特體驗。",
+                    module3_playbook: "做 LINE 不只是為了『客服』，而是為了建立一個『讓客人離不開你的服務生態』。從他訂房那一刻起，LINE 就是他的專屬管家。當服務做到極致，價格就不再是唯一考量。",
+                    module3_core: "工具是死的，策略是活的。圖文選單是你的『戰情室』，關鍵字是你的『擋箭牌』，標籤是你的『瞄準器』，優惠券是你的『誘餌』。四者合一，才能發揮最大戰力。",
+                    module4_ai: "AI 是你的「數位管家」，但你是主人。它能幫你寫出 100 分的文案，但只有你能注入那 1 分的「人情味」。善用工具，但不要迷失在工具裡。",
+                    appendix: "轉型是一場馬拉松，不是百米衝刺。先從最痛的點開始解決（例如：回覆評論、翻譯菜單），看到效果了，再慢慢擴大。TONY 老師會一直陪著大家。"
+                },
+                aiTrends: {
+                    title: "TONY 老師的前瞻洞察：雙引擎驅動的民宿新未來",
+                    content: [
+                        "在缺工與競爭的雙重壓力下，單打獨鬥的時代已經結束。未來的民宿競爭，是「數位韌性」的競爭。誰能善用 AI 解決人力缺口，誰能用 LINE OA 掌握熟客名單，誰就是贏家。",
+                        "我們提出的「AI 數位管家 × LINE OA 熟客經營」雙引擎模型，正是為了幫助民宿業者從「被動依賴平台」轉向「主動經營品牌」。這不僅是工具的升級，更是經營體質的根本調整。",
+                        "請記住：科技始於人性，服務源自人心。我們用最先進的 AI 技術，是為了守護最傳統、最珍貴的「人情味」。讓 AI 處理雜事，讓你專注於創造感動。"
+                    ]
+                },
+                preCourseQuestions: [
+                    { question: "行銷無力：忙於房務和接待，根本沒時間經營社群，粉專都長草了。", solution: "這是最常見的痛點！我們導入「AI 金牌小編」，結合在地節氣與特色，一鍵生成吸睛圖文。你只要動動手指，AI 幫你寫好文案、配好圖。", guidance: "【模組四】會教你使用民宿 Copilot，三分鐘產出一週貼文。" },
+                    { question: "客訴焦慮：收到 Google 負評壓力好大，不知道怎麼回應才不會得罪人。", solution: "別怕！AI 是你的「高情商客服」。它能判讀客訴情緒，幫你寫出專業、溫暖且得體的的回覆，甚至把危機變轉機，守護你的商譽。", guidance: "【模組四】實戰演練 AI 評論防護罩。" },
+                    { question: "訂單被抽成：OTA 平台抽 15-20% 佣金，辛苦錢都被吸走了。", solution: "我們用 LINE OA 建立「零抽成直客管道」。引導客人加入 LINE 會員，直接訂房，把利潤 100% 留在自己口袋，不再當平台的打工仔。", guidance: "【模組三】教你打造數位銷售渠道。" },
+                    { question: "客人不回流：客人住完就走，像斷了線的風箏，沒辦法叫他回來。", solution: "建立「私域流量池」！透過 LINE OA 發送淡季優惠或生日祝福，主動喚醒沉睡的舊客。開發一個新客很貴，但叫老朋友回來很便宜。", guidance: "【模組三】學習再行銷推播技巧。" },
+                ],
+                bio: {
+                    name: "TONY YANG 楊文澤老師",
+                    position: "融合商業策略與前瞻科技的實戰家",
+                    philosophy: "深刻理解中小企業資源有限的痛點，致力於將複雜的 AI 科技轉化為「人人可用」的實戰框架，強調『技術是工具，商業思維才是核心』，真正賦能店家提升品牌價值與營運效率。",
+                    tags: ["25年+ 實戰顧問", "前上市發言人", "AI 賦能導師", "旅宿行銷轉型顧問"],
+                    detailedBio: [
+                        { title: "現職", content: [ "龍華科技大學 數位行銷暨跨境商務系 講師", "智策慧品牌顧問有限公司 資深數位行銷科技顧問" ] },
+                        { title: "學歷", content: [ "台大 EMBA 商學組", "美國 Arizona State University (ASU) 互動式電腦多媒體設計", "北科大工業設計" ] },
+                        { title: "經歷", content: [ "轉型創業：脈動心聯股份有限公司創辦人暨執行長", "宏碁集團建碁AOPEN(代碼:3046) 整合營銷處處長/全球品牌行銷總監 /企業發言人", "台灣數位看板多媒體聯盟(DSMA) 副會長", "第29屆亞太廣告年會-雲創台北，雲端數位體驗科技及場域數據行銷整合總規劃", "經濟部騰龍計畫，顧客參與式服務設計規劃，偕同計畫主持人", "台灣農產品生產追溯資訊系統及行銷推廣，計畫主持人", "基隆5G智慧街區多元美食導購推動計畫，偕同計畫主持人" ] },
+                        { title: "專家授課經歷", content: [ "CPC (中國生產力中心) 第34/35/36/40屆『經營管理顧問師班』講師", "CPC (中國生產力中心) 培育中小企業成長創價能量 講師", "台大EMBA / 長榮EMBA 業師", "台北科技大學工業設計系 / 互動系 / 政大企管系/ 世新傳播管理系 / 企管系 業師", "2021MarTech行銷科技行銷長認證班 講師", "2021/ 2024 /2025 T大使與產業尖兵 講師", "第三屆/第四屆/第五屆/第六屆 MarTech行銷科技經理人培訓班講師", "2021/2022/2023 雲世代商圈數位轉型及永續經營 輔導顧問", "2025 新光人壽AI工具應用 企業內訓講師", "2025 經濟部中小企業暨新創署 – 中小微企業數位轉型計畫 講師" ] }
+                    ]
+                },
+                copyrightNotice: {
+                    title: "課程智慧財產權與應用說明",
+                    content: [ "本課程所有內容，包含但不限於獨創的框架、模型、策略與實戰案例，均為 TONY YANG 楊文澤老師累積超過 25 年實務經驗的智慧結晶，受相關智慧財產權法律保護。", "課程教材僅供報名學員個人學習、參考，並應用於自身經營的事業中。", "未經 TONY YANG 老師本人書面授權，嚴禁以任何形式進行重製、改作、散佈、公開傳輸，或用於商業教學、分享會等營利或非營利目的。感謝您的尊重與合作。" ]
+                },
+                laundryIndustryFocus: { 
+                     trends: {
+                        marketData: [
+                            { title: "體驗經濟：不只睡一覺", content: "現代旅客要的不只是乾淨的床，而是<strong class='text-blue-700'>深度的在地體驗</strong>。民宿主人即是最好的在地嚮導。" },
+                            { title: "通路革命：直客經營 (D2C)", content: "OTA 手續費高漲，經營自有會員成為趨勢。<br/>透過 <strong class='text-blue-700'>LINE 官方帳號</strong> 建立私域流量，直接接單利潤最高。" },
+                            { title: "工作與度假結合 (Workation)", content: "遠距工作興起，平日也能有商機。<br/>強調<strong class='text-blue-700'>高速網路、舒適辦公空間</strong>的長住方案正夯。" }
+                        ],
+                        painPoints: [
+                            { title: "平日沒人，假日爆滿", description: "淡旺季太明顯，平日空房率高，導致營收不穩定。", solution: "透過 LINE OA 發送「平日限定優惠」或「壽星專案」，激活平日住房需求。" },
+                            { title: "OTA 抽成高，利潤薄", description: "依賴 Agoda/Booking 導流，每筆訂單被抽 15-20%，辛苦錢被平台賺走。", solution: "建立 LINE 好友名單，提供「加 LINE 訂房享 9 折」優惠，將客人轉為直客，省下佣金回饋給自己。" },
+                            { title: "不擅行銷，照片不吸引人", description: "房間很舒適，但拍出來照片暗暗的，文案也寫不出特色，無法在網路上吸引目光。", solution: "運用 生成式 AI，一鍵修圖提升房間質感，自動生成「有畫面感」的文案，讓旅客看了就想住。" }
+                        ]
+                    },
+                    goldenRules: [
+                        { title: "從「賣房間」到「賣人情味」", description: "飯店設施比你好，為什麼要住你的民宿？因為「你這個人」。", actionPoints: ["<strong>露臉行銷：</strong>大頭貼換成民宿主人的照片，分享創業故事。", "<strong>在地情報：</strong>分享只有在地人知道的私房景點，而不只是觀光客熱點。", "<strong>迎賓小卡：</strong>手寫一張卡片放在房內，這種溫度是五星級飯店給不了的。"] },
+                        { title: "從「等客人」到「養熟客」", description: "開發新客成本高，民宿最適合做回頭客生意。", actionPoints: ["<strong>生日祝福：</strong>系統自動發送壽星優惠券，邀請老朋友回來慶生。", "<strong>回娘家專案：</strong>針對住過的客人，發送專屬隱藏版優惠。", "<strong>分眾行銷：</strong>標籤區分「親子客」、「情侶客」，推薦不同房型。"] },
+                        { title: "從「單打獨鬥」到「區域聯盟」", description: "客人來玩不只是睡覺，還要吃喝玩樂。", actionPoints: ["<strong>異業結盟：</strong>與附近的餐廳、租車行合作，推出「住宿+美食」套票。", "<strong>互相導流：</strong>在民宿內放置合作店家的優惠券，店家也幫忙宣傳民宿。", "<strong>在地體驗：</strong>與在地職人合作 DIY 課程（如：做陶、採茶），豐富住宿行程。"] }
+                    ]
+                },
+                // 升級版 LINE OA Playbook：針對民宿痛點的具體戰術
+                linePlaybook: [
+                     { 
+                        id: 'attract', 
+                        name: '1. 引流 (Attract)', 
+                        icon: '🧲', 
+                        strategy: '把「過路客」變成「私域好友」', 
+                        goal: '增加好友數，建立名單庫。', 
+                        tools: ['WiFi 密碼鎖', '獨家電子地圖'], 
+                        tactics: [
+                            '<strong>📍 戰術 A：WiFi 綁架術 (強制型)</strong><br/>1. 將民宿 WiFi 密碼改為複雜亂碼。<br/>2. 只有加入 LINE 好友並輸入關鍵字「上網」，機器人才會吐出密碼。<br/>3. 結果：入住客人 100% 加入好友。',
+                            '<strong>📍 戰術 B：秘密地圖誘餌 (誘惑型)</strong><br/>1. 製作一份 Google Map「老闆私房消夜清單」。<br/>2. 櫃台立牌寫：「在地人才知道的消夜，掃碼加入 LINE 輸入『餓了』立刻傳給你」。'
+                        ]
+                     },
+                     { 
+                        id: 'engage', 
+                        name: '2. 互動 (Engage)', 
+                        icon: '🤝', 
+                        strategy: '把「冷冰冰的訂單」變成「暖心的管家」', 
+                        goal: '降低 No-show 率，提升信任感。', 
+                        tools: ['排程訊息', '圖文選單'], 
+                        tactics: [
+                            '<strong>📍 戰術 A：入住前 3 天暖心預告</strong><br/>1. 透過後台設定「排程訊息」。<br/>2. 內容：「還有 3 天就見面了！這兩天早晚溫差大，記得帶件薄外套。這裡有準備在地迎賓茶等您喔 🍵」<br/>3. 效果：客人覺得被重視，大幅降低取消率。',
+                            '<strong>📍 戰術 B：入住中自助服務</strong><br/>1. 圖文選單設置「怎麼開熱水」、「附近超商」按鈕。<br/>2. 讓害羞的客人不用打電話也能解決問題。'
+                        ]
+                     },
+                     { 
+                        id: 'convert', 
+                        name: '3. 接單 (Convert)', 
+                        icon: '💵', 
+                        strategy: '把「OTA 的客人」洗成「免抽成直客」', 
+                        goal: '提升利潤，省下 15% 平台費。', 
+                        tools: ['LINE 專屬訂房連結', '價差引導'], 
+                        tactics: [
+                            '<strong>📍 戰術 A：房間內的小紙條</strong><br/>1. 在枕頭上放張小卡：「喜歡這裡嗎？下次透過 LINE 訂房，直接把給 Agoda 的佣金折給您 ($200元)。」<br/>2. 附上 QR Code 直接導向 LINE。',
+                            '<strong>📍 戰術 B：平日填房急救</strong><br/>1. 週三發現週五還有空房？<br/>2. 立刻群發：「本週五臨時釋出一間景觀房，LINE 好友限定 7 折，先搶先贏！」'
+                        ]
+                     },
+                     { 
+                        id: 'retain', 
+                        name: '4. 留存 (Retain)', 
+                        icon: '🎂', 
+                        strategy: '把「頭回客」變成「回頭客」', 
+                        goal: '創造回流，讓客人主動幫你介紹。', 
+                        tools: ['生日自動發送', '好友分享券'], 
+                        tactics: [
+                            '<strong>📍 戰術 A：生日自動祝福</strong><br/>1. 利用外掛或手動標記客人生日月份。<br/>2. 系統自動在生日前月發送：「親愛的，今年生日來山上過吧！壽星免費升等 VIP 房，再送紅酒。」',
+                            '<strong>📍 戰術 B：口碑裂變券</strong><br/>1. 發送「好友分享券」給老客。<br/>2. 「轉傳給朋友，朋友打 9 折，您下次入住送晚餐。」<br/>3. 讓老客成為你免費的業務員。'
+                        ]
+                     }
+                ],
+                // 升級版 LINE OA Core Features：針對民宿業主的實際操作與應用
+                lineOACoreFeatures: [
+                     { 
+                        id: 'rich-menu', 
+                        title: '圖文選單 (Rich Menu)：民宿的 24h 數位櫃台', 
+                        icon: '📱', 
+                        description: '客人打開 LINE 看到的第一個畫面。這不是放好看的，是你的「戰情室」。好的選單能減少 70% 的廢話詢問。', 
+                        insight: '【TONY 總監心法】黃金版位配置學：右下角是大拇指最容易按到的地方，請放「立即訂房」。左上角視覺最先看到，請放「最新優惠」或「房型介紹」。', 
+                        tips: '不要放「粉絲團連結」把客人導出去 FB，要讓他在 LINE 裡面完成所有事（看房、問路、訂餐）。', 
+                        steps: [ 
+                            '1. 登入後台 > 主頁 > 圖文選單 > 建立。', 
+                            '2. 版型選擇：強烈建議選「大型 6 格」，資訊量才夠。', 
+                            '3. 必備按鈕規劃：(1) 立即訂房 (變現)、(2) 房型一覽 (生火)、(3) 交通指引 (防呆)、(4) 在地美食 (服務)、(5) 聯絡管家 (客服)、(6) 優惠活動 (留存)。' 
+                        ], 
+                        richMenuExamples: [ 
+                            { 
+                                title: '【實戰配置 A：減少客服型】', 
+                                description: '適合只有老闆一人當家，沒空一直回訊息的民宿。', 
+                                buttons: [ 
+                                    { icon: '🗺️', label: '怎麼開車來 (導航)' }, { icon: '🅿️', label: '停車場在哪' }, 
+                                    { icon: '🍳', label: '早餐吃什麼' }, { icon: '🛜', label: 'WiFi 密碼' }, 
+                                    { icon: '🏠', label: '自助入住教學' }, { icon: '📞', label: '緊急呼叫老闆' } 
+                                ] 
+                            }, 
+                            { 
+                                title: '【實戰配置 B：強力銷售型】', 
+                                description: '適合想要衝高訂房率，有很多活動的民宿。', 
+                                buttons: [ 
+                                    { icon: '🔥', label: '本月壽星優惠' }, { icon: '📅', label: '查詢空房/訂房' }, 
+                                    { icon: '📸', label: '網美房型開箱' }, { icon: '🎁', label: '領取 9 折券' }, 
+                                    { icon: '🚲', label: '套裝行程推薦' }, { icon: '💬', label: '專人諮詢' } 
+                                ] 
+                            } 
+                        ] 
+                     },
+                     { 
+                        id: 'keyword-reply', 
+                        title: '關鍵字回應 (Auto Reply)：打造 24 小時不睡覺的櫃台', 
+                        icon: '🤖', 
+                        description: '不要再讓自己半夜兩點還在回「WIFI 幾號」。把重複的問題交給機器人，你專心睡美容覺。', 
+                        insight: '【TONY 總監心法】關鍵字要設得像「人話」。客人不會只打「停車」，他會打「車停哪」、「有沒有車位」。要把這些變體都設進去。', 
+                        tips: '在回應訊息中加入「圖片」或「影片」！例如客人問「怎麼去」，回傳一張畫好路線的地圖，甚至是一段「從路口轉進來」的影片，客人會覺得你太貼心了。', 
+                        steps: [ 
+                            '1. 後台 > 自動回應訊息 > 建立。', 
+                            '2. 關鍵字設定攻略：',
+                            '   - 網路類：wifi, 密碼, 上網, 網路, 訊號',
+                            '   - 吃喝類：早餐, 幾點吃, 晚餐, 附近美食, 餓了',
+                            '   - 住宿類：退房, check out, 幾點退, 加床, 棉被',
+                            '   - 交通類：停車, 車位, 接駁, 公車, 怎麼走',
+                            '3. 回應內容：務必加上 Emoji，語氣要活潑。'
+                        ], 
+                        examples: [ 
+                            { title: '情境：半夜找不到路', content: '客：迷路了 / 怎麼走\n🤖：別慌！跟著 TONY 老師走：\n1. 看到 7-11 右轉\n2. 直走 200 公尺看到大樹\n3. 左邊那棟白色屋子就是囉！\n(點我開啟 Google 導航：goo.gl/maps...)' }, 
+                            { title: '情境：肚子餓問推薦', content: '客：附近有什麼好吃的\n🤖：來到這裡當然要吃在地美食！\n\n1. 觀光客吃：知名老店\n2. 在地人吃：巷弄隱藏版\n3. 老闆最愛：私房推薦\n\n點選圖文選單的「美食地圖」看更多喔！' } 
+                        ] 
+                     },
+                     { 
+                        id: 'tagging', 
+                        title: '標籤管理 (Tags)：把奧客和貴人分開來', 
+                        icon: '🏷️', 
+                        description: '這是 LINE OA 最強大的功能。你必須知道誰是「付錢不手軟」的 VIP，誰是「只問不訂」的過路客。', 
+                        insight: '【TONY 總監心法】標籤不是貼好玩的，是為了「精準推播」省錢。LINE 官方帳號現在群發很貴，不要亂發。把「平日促銷」發給「退休族/自由業者」，把「寒暑假活動」發給「親子客」。', 
+                        tips: '建議建立一套「標籤代碼表」貼在電腦旁，讓所有管家統一標準。', 
+                        steps: [ 
+                            '1. 手動貼標：在對話時，順手幫客人貼上【親子】、【情侶】、【素食】。', 
+                            '2. 自動貼標：利用圖文選單，點擊「親子設施」按鈕的人，系統自動貼上【親子興趣】標籤 (需外掛工具或進階設定，初階者先練手動)。', 
+                            '3. 應用：等到五月螢火蟲季，篩選【親子】+【曾入住】的標籤，發送「老朋友帶孩子回來看螢火蟲享 85 折」，轉換率保證嚇死你。' 
+                        ], 
+                        examples: [ 
+                            { title: '必備標籤 1：身分屬性', content: '#親子客 (推銷體驗活動)\n#情侶檔 (推銷景觀房/晚餐)\n#退休族 (推銷平日長住)\n#單人旅 (推銷背包床位)' }, 
+                            { title: '必備標籤 2：消費力', content: '#VIP (住過3次以上)\n#高消費 (會加購晚餐/行程)\n#精打細算 (只問優惠)' }, 
+                            { title: '必備標籤 3：特殊需求', content: '#素食\n#攜帶寵物\n#需要接送\n#奧客 (重要！提醒員工小心應對)' } 
+                        ] 
+                     },
+                     { 
+                        id: 'coupon', 
+                        title: '優惠券 (Loyalty)：用小恩小惠換大生意', 
+                        icon: '🎫', 
+                        description: '優惠券不只是打折，它是客人的「回頭理由」。一張過期的優惠券，就是一個流失的客人。', 
+                        insight: '【TONY 總監心法】設計優惠券的三大原則：\n1. **門檻低**：加入好友就送，不要在那邊囉哩八唆。\n2. **有期限**：限時 3 個月內使用，創造急迫感。\n3. **可轉讓**：註明「憑券認人不認證」，鼓勵他送給朋友，幫你拉新客。', 
+                        tips: '不要只會送「住宿折價券」，那最無感。試試看「在地體驗券」：憑券送「阿婆茶葉蛋一顆」或「手沖咖啡一杯」，這種有溫度的禮物，客人最愛。', 
+                        steps: [ 
+                            '1. 建立優惠券：標題要聳動，例如「老朋友回娘家｜平日免費升等券」。', 
+                            '2. 設定抽獎：可以玩「轉盤抽獎」，讓客人覺得好玩，增加互動率。', 
+                            '3. 現場核銷：教員工如何用手機幫客人按「使用優惠券」，這個動作很有儀式感。' 
+                        ], 
+                        examples: [ 
+                            { title: '戰術 A：平日填房券', content: '內容：憑此券，週二至週四入住，免費升等山景房 (價值 $800)。\n目的：把原本就空著的房間拿來做人情，成本極低，但客人爽度極高。' }, 
+                            { title: '戰術 B：評論交換券', content: '內容：出示 Google 5 星好評截圖，現場折抵 $100 或送伴手禮。\n目的：快速累積好評，提升 SEO 排名。' }, 
+                            { title: '戰術 C：雨天補償券', content: '內容：入住遇到下雨？送一張「陽光回歸券」，下次來天氣好時打 8 折。\n目的：安撫客人情緒，並預約下一次的生意。' } 
+                        ] 
+                     }
+                ],
+                aiTools: [
+                    { category: 'AI 金牌小編 (行銷)', icon: '✍️', tools: [ { name: 'ChatGPT & Gemini', description: '解決「沒靈感、沒時間」的痛點。結合在地節氣與特色，自動生成吸睛的社群圖文。', lineOaApplication: '<strong>實戰應用：</strong> 輸入民宿基本資料與特色，AI 嚴格根據事實撰寫，避免產生不存在的景點幻覺。' } ] },
+                    { category: '高情商客服 (服務)', icon: '🛡️', tools: [ { name: 'Gemini (情感分析)', description: '解決「客訴焦慮」。AI 能判讀評論情緒，撰寫專業且溫暖的回覆，守護商譽。', lineOaApplication: '<strong>實戰應用：</strong> 直接「截圖」Google 負評上傳，AI 自動讀取文字並生成高情商回覆。' } ] },
+                    { category: 'AI 國際接待員 (翻譯+語音)', icon: '🌐', tools: [ { name: 'Google Lens / Gemini', description: '解決「語言隔閡」。將紙本菜單、入住須知瞬間翻譯成英、日、韓文，友善國際旅客。', lineOaApplication: '<strong>實戰應用：</strong> 用手機「拍下」手寫的早餐菜單，AI 自動辨識並翻譯成精美的多語對照版，還能直接唸出來。' } ] },
+                    { category: '照片魔術師 (視覺)', icon: '🎨', tools: [ { name: 'Imagen 3 (AI 繪圖)', description: '解決「找不到素材」的痛點。輸入描述，自動生成高品質的情境示意圖，豐富你的行銷素材庫。', lineOaApplication: '<strong>實戰應用：</strong> 輸入「山林間的溫馨木屋，有落地窗，陽光灑落在床上」，AI 幫你畫出來。' } ] },
+                ],
+                promptFramework: [
+                    { icon: '💡', title: "基礎核心：民宿文案生成的結構化 Prompt 指令", subtitle: "好文案的關鍵，在於讓 AI 聽懂你的「風格」", description: "一個結構完整的 Prompt 能引導 AI 寫出有溫度的旅宿故事，避免寫出像房仲廣告的生硬文字。請掌握以下七大要素：", elements: [ { name: "1. What (任務)", detail: "清晰定義任務。例如：「撰寫一篇推廣<strong class='font-bold' style='color:#2B6CB0'>『山景雙人房』</strong>的 IG 貼文」。" }, { name: "2. Why (目的)", detail: "說明最終目標。例如：「目的是為了<strong class='font-bold' style='color:#2B6CB0'>『推廣平日住宿』</strong>，吸引想放鬆的上班族」。" }, { name: "3. Who (角色/受眾)", detail: "指定 AI 角色。例如：「你是一位<strong class='font-bold' style='color:#2B6CB0'>熱愛生活、懂咖啡的民宿主人</strong>，對象是都市疲憊的白領」。" }, { name: "4. How (格式/風格)", detail: "規定輸出語氣。例如：「請用<strong class='font-bold' style='color:#2B6CB0'>溫暖、療癒、像朋友分享</strong>的語氣」。" }, { name: "5. Limit (限制)", detail: "設定限制。例如：「請<strong class='font-bold' style='color:#2B6CB0'>不要使用太商業的詞彙</strong>，字數 200 字以內」。" }, { name: "🔑 6. Context (背景資料)", detail: "給 AI 更多資訊。例如：「這間房間有<strong class='font-bold' style='color:#2B6CB0'>大片落地窗，可以看到雲海</strong>，還附手沖咖啡組」。", imgSrc: AI_HALLUCINATION_IMAGE }, { name: "✅ 7. Human Review (人類最終審核)", detail: "<strong>AI 是你的助手，你是老闆</strong>。AI 寫完後，請檢查：有沒有過度承諾（如：保證看得到雲海）？語氣像不像你？" } ] },
+                    { icon: '➡️', title: "進階技巧：追問 (Deepen)", subtitle: "一直問，直到滿意為止", description: 'AI 給的文案不夠好？繼續問！<br/><strong>👉 實戰句法：</strong>「這篇太像廣告了，請改得更有生活感一點，加入一些感官描寫（如：咖啡香、鳥叫聲）。」' },
+                    { icon: '🔄', title: "進階技巧：反問 (Challenge)", subtitle: "逼 AI 思考盲點", description: '扮演挑剔的客人。<br/><strong>👉 實戰句法：</strong>「如果客人擔心交通不便，這篇文案有提到接送服務或停車資訊嗎？」' },
+                    { icon: '✍️', title: "優化技巧：改寫 (Rewrite)", subtitle: "一魚多吃", description: '同一篇文案，可以變成不同版本。<br/><strong>👉 實戰句法：</strong>「請把這篇文案，改寫成回覆 Google 5 星好評的感謝信。」、「改寫成英文版，要給外國客人看的。」' },
+                    { icon: '📖', title: "優化技巧：擴寫 (Expand)", subtitle: "把簡單變豐富", description: '當 AI 寫得太簡單時。<br/><strong>👉 實戰句法：</strong>「請針對『在地早餐』這一段，多寫一點，描述食材來源和阿姨手作的過程。」' }
+                ],
+                imagePromptingFramework: {
+                    title: "圖像生成心法：用文字畫出你的夢幻旅宿",
+                    description: "房間照片怎麼拍都覺得少了一點氛圍？用 AI 生成「情境示意圖」，讓你的民宿看起來更有故事感。掌握以下四大進階維度，你的照片就會有靈魂。",
+                    foundation: { title: "基礎結構：人、物、境的黃金三角", description: "確保 AI 畫出正確的畫面。", elements: [ { name: "主體 (Subject)", detail: "照片主角是誰？<br/>例：一張<strong class='font-bold'>鋪著白色床單的雙人床</strong>，上面放著一本書和一杯咖啡。" }, { name: "場景 (Environment)", detail: "主角在哪裡？<br/>例：在<strong class='font-bold'>溫馨的木質調房間</strong>內，窗外是綠色的山景。" }, { name: "互動 (Action/Light)", detail: "光線與氛圍？<br/>例：<strong class='font-bold'>早晨的陽光</strong>透過窗簾灑落，溫暖舒適的氛圍。" } ] },
+                    advanced: { 
+                        title: "進階詠唱技法：四大維度提升質感", 
+                        description: "加上這些「魔法咒語」，讓照片從「隨手拍」變成「大師作」。", 
+                        elements: [ 
+                            { 
+                                name: "1. 繪畫技法 (Artistic Media)", 
+                                description: "適合用於製作菜單、明信片或網站插圖，營造手作感。", 
+                                example: "Watercolor sketch (水彩速寫), Oil painting (油畫質感), Pencil drawing (鉛筆素描), Line art (極簡線條)。" 
+                            }, 
+                            { 
+                                name: "2. 藝術風格 (Art Styles)", 
+                                description: "賦予照片特定的情緒與文化底蘊。", 
+                                example: "Studio Ghibli style (吉卜力動畫風-療癒), Japanese Ukiyo-e (浮世繪風格-復古), Minimalism (極簡主義), Scandinavian style (北歐風)。" 
+                            },
+                            { 
+                                name: "3. 構圖視角 (Composition)", 
+                                description: "決定觀看的方式，好的構圖能引導視線。", 
+                                example: "Symmetrical (對稱構圖-建築), Rule of thirds (三分法), Top-down view (俯視/Flat lay-適合拍早餐), Wide angle (廣角-拍房間全景)。" 
+                            },
+                            { 
+                                name: "4. 攝影技巧 (Photography)", 
+                                description: "模擬專業鏡頭語言，強調光影與細節。", 
+                                example: "Golden hour (黃金時刻-日落暖光), Bokeh (大光圈散景-凸顯主體), Macro photography (微距-拍花草), Soft lighting (柔光)。" 
+                            }
+                        ] 
+                    }
+                },
+                imageEditingFramework: {
+                    title: "圖像編修與整合：從 AI 素材到吸睛宣傳圖", icon: "✂️", description: "AI 生成圖片後，怎麼變成 LINE 上面的宣傳圖？",
+                    points: [ { title: "1. 生成素材", content: "用 Gemini 生成一張「在民宿露台看星星喝啤酒」的插畫。" }, { title: "2. 美化照片", content: "用 Canva 調整你自己拍的房間照片，增加亮度與飽和度。" }, { title: "3. 加上文字", content: "把照片放到 Canva 裡，加上「平日入住 9 折」、「壽星好禮」的文字與 Logo。" }, { title: "4. 輸出使用", content: "下載成圖片，上傳到 LINE OA 的圖文選單或發送給客人。" } ]
+                },
+                practicalExercises: {
+                     textPrompt: { id: 'practice-text', icon: '✍️', title: '【實作 1】用 AI 寫出讓人想住的文案', description: '請挑選你民宿的一間特色房型，我們來練習怎麼讓 AI 幫你賣房間。', steps: [ '<strong>設定角色：</strong>告訴 AI 你是誰（例如：熱愛自然的民宿主人）。', '<strong>描述產品：</strong>告訴 AI 你的房間特色（例如：有浴缸、看得到海、床很好睡）。', '<strong>下達任務：</strong>請 AI 寫一篇 150 字左右的 FB/IG 貼文，要吸引「想逃離都市壓力的上班族」。' ] },
+                     imagePrompt: { id: 'practice-image', icon: '🎨', title: '【實作 2】用 AI 生成氛圍情境圖', description: '想像一張你最想要的宣傳照（例如：客人在陽台悠閒吃早餐），試著用文字叫 AI 畫出來。', steps: [ '<strong>構思畫面：</strong>陽台上的木桌，豐盛的早餐盤，背景是藍天白雲。', '<strong>拆解指令：</strong>主體（早餐、咖啡）、場景（戶外陽台、山景）、風格（明亮、度假感）。', '<strong>輸入 Prompt：</strong>試著輸入： "Delicious breakfast set on a wooden table, outdoor balcony with mountain view, sunny day, relaxing holiday vibe, high quality photo."' ] }
+                },
+                aiRisks: [
+                     { title: "不要過度美化", description: "AI 可以修圖，但不能詐欺。如果你的房間看得到海但只有一點點，請不要生成「無敵海景」的圖，客人到現場會生氣，負評會毀了你。" },
+                     { title: "個資保護", description: "使用 AI 整理客資料時，請小心不要上傳客人的真實姓名、電話或身分證字號到公開的 AI 平台。" },
+                     { title: "版權注意", description: "雖然 AI 圖片通常沒版權問題，但若生成出長得像名人的畫像或有版權的卡通人物（如米老鼠），請勿用於商業宣傳。" }
+                ],
+                aiFiveQuadrants: {
+                    title: "附錄二: TONY 老師的 AI 五象限 (民宿應用版)", imageUrl: AI_FIVE_QUADRANTS_IMAGE, description: "這套框架幫助老闆思考：AI 到底能幫我做什麼？不是為了用而用，而是為了解決經營問題。",
+                    quadrants: [
+                        { id: 'ai-plus', symbol: 'AI+', title: 'AI 加法 (學工具)', core: "先學會怎麼用工具。", explanation: "就像學會用 OTA 後台一樣，先學會怎麼操作 ChatGPT 和 Canva。", application: "老闆參加課程，學會如何輸入指令讓 AI 寫房間介紹。" },
+                        { id: 'plus-ai', symbol: '+AI', title: '加 AI (解決問題)', core: "用 AI 解決現在的痛點。", explanation: "你的痛點是「沒時間回私訊」，那就用 AI 幫你回。", application: "導入 LINE 自動回應機器人，解決半夜客人問 WIFI 的問題。" },
+                        { id: 'ai-minus', symbol: 'AI-', title: 'AI 減法 (省力)', core: "把雜事丟給 AI 做。", explanation: "把重複、無聊的工作（如：整理訂單、翻譯入住須知）自動化。", application: "使用 AI 快速將中文入住須知翻譯成英日韓文，不用自己查字典。" },
+                        { id: 'ai-divide', symbol: 'AI/', title: 'AI 除法 (分工)', core: "重新設計工作流程。", explanation: "把原本一個人要做的事，拆開來給不同的 AI 做。", application: "文案給 ChatGPT 寫，修圖給 Canva 做，影片給剪映做，老闆專心接待客人。" },
+                        { id: 'xai', symbol: '×AI', title: '乘載 AI (共創)', core: "人 + AI > 2。", explanation: "AI 變成你的夥伴，一起創造新的價值。", application: "老闆提供在地知識，AI 將其轉化為「在地深度旅遊電子書」，送給住客作為加值服務。" }
+                    ]
+                }
+            };
+
+            const scrollToSection = (id) => {
+                const element = document.getElementById(id);
+                if (element) {
+                    element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            };
+
+            return (
+                <div className="min-h-screen antialiased font-sans" style={{ backgroundColor: COLORS.BACKGROUND_LIGHT }}>
+                    
+                    <ApiKeyInput apiKey={apiKey} setApiKey={setApiKey} />
+
+                    <header className="sticky top-16 z-40 shadow-md border-b-4" style={{ backgroundColor: '#2B6CB0', borderColor: '#DD6B20' }}>
+                        <nav className="max-w-7xl mx-auto flex flex-wrap items-center justify-between p-3">
+                            <h1 className="text-xl md:text-2xl font-bold text-white"><span style={{ color: '#FBD38D' }}>民宿獲利實戰</span> AI & LINE OA 雙引擎</h1>
+                            <div className="flex flex-wrap gap-2 md:gap-4 mt-2 md:mt-0">
+                                 {['intro', 'market-trend', 'case-study', 'line-oa', 'ai-toolbox', 'appendix'].map(id => (
+                                    <button
+                                        key={id}
+                                        onClick={() => scrollToSection(id)}
+                                        className="text-sm md:text-base font-bold px-3 py-1 rounded-sm text-white border border-white hover:bg-white hover:text-blue-800 transition-colors"
+                                    >
+                                        {id === 'intro' ? '講師' : id === 'market-trend' ? '趨勢' : id === 'case-study' ? '案例' : id === 'line-oa' ? 'LINE實戰' : id === 'ai-toolbox' ? 'AI工具' : '附錄'}
+                                    </button>
+                                ))}
+                            </div>
+                        </nav>
+                    </header>
+
+                    <main className="max-w-7xl mx-auto p-0 sm:p-6 md:p-8 pt-10">
+                        <h1 className="text-4xl md:text-5xl font-extrabold text-center mb-12 px-6" style={{ color: COLORS.ACCENT_GREEN }}>
+                            <span style={{ color: COLORS.ACCENT_ORANGE }}>民宿數位轉型計畫</span> | 雙引擎賦能工作坊
+                        </h1>
+                        
+                        <PreCourseFocus questions={data.preCourseQuestions} />
+                        <TonysTip content={data.tonyTips.module0} />
+
+                        <InstructorAndIntro bio={data.bio} copyrightNotice={data.copyrightNotice} />
+                        <TonysTip content={data.tonyTips.module1} />
+                        
+                        <MarketTrendAndOpportunity 
+                            trends={data.laundryIndustryFocus.trends}
+                            goldenRules={data.laundryIndustryFocus.goldenRules}
+                        />
+                        <TonysTip content={data.tonyTips.module2} />
+
+                        <CaseStudyWantShowLaundry />
+                        <TonysTip content={data.tonyTips.caseStudy} />
+
+                        <Module3LineOA 
+                            playbook={data.linePlaybook} 
+                            coreFeatures={data.lineOACoreFeatures}
+                        />
+                        <TonysTip content={data.tonyTips.module3_playbook} />
+                        
+                        <AIToolbox 
+                            aiTools={data.aiTools} 
+                            promptFramework={data.promptFramework}
+                            imagePromptingFramework={data.imagePromptingFramework}
+                            imageEditingFramework={data.imageEditingFramework}
+                            exercises={data.practicalExercises}
+                            aiRisks={data.aiRisks}
+                            apiKey={apiKey}
+                        />
+                        <TonysTip content={data.tonyTips.module4_ai} />
+
+                         <Appendix framework={data.aiFiveQuadrants} trends={data.aiTrends} />
+                         <TonysTip content={data.tonyTips.appendix} />
+
+
+                        <footer className="mt-16 pt-8 border-t text-center text-gray-500 max-w-7xl mx-auto px-6" style={{ borderColor: COLORS.GRAY_MEDIUM }}>
+                            <p className="text-base font-normal" style={{ color: COLORS.PRIMARY_DARK }}>© 2025 TONY YANG 楊文澤 老師 | 民宿產業數位升級計畫</p>
+                        </footer>
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
